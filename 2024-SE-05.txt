@@ -1,0 +1,74 @@
+2024-SE-05
+Напишете скрипт baseline.sh, който уведомява потребителя, ако текущата стойност на дадена величина сe различава много от историческите ѝ стойности, измерени предни седмици.
+baseline.sh трябва да приема 2 аргумента:
+	• външна команда, измерваща търсената стойност: при изпълнение, тази команда изписва число с десетична точка
+	• път до файл, в който baseline.sh трябва да съхранява историческите данни във формат по ваш избор
+
+Приемете, че потребителят е подсигурил, че baseline.sh ще бъде изпълняван на всеки час със еднакви аргументи. Скриптът трябва да изпълни външната команда, съхранявайки върнатата стойност и
+текущото време във файла с исторически данни.
+За всяко такова изпълнение, разглеждаме историческите стойности за същия ден от седмицата и час:
+	• Ако командата е завършила неуспешно, скриптът не извежда нищо и приключва със статус 3
+	• Ако текущата стойност се различава повече от двойно от средната историческа стойност, скриптът трябва да приключи със статус 2, след като изведе съобщение от вида:
+		YYYY-MM-DD HH: VVV.VVVV abnormal
+	където YYYY-MM-DD HH са датата и часа на измерването, а VVV.VVVV е измерената стойност
+	• В противен случай, скриптът не извежда нищо
+
+Например, ако в момента е четвъртък, 2024-08-22 15:08, скриптът трябва да провери средната стойност на всички измервания, направени в четвъртъци между 15 и 16 часа.
+Ако тази средна стойност е 𝛼, а текущата стойност е 𝜉, и не е вярно, че 𝛼/2 ≤ 𝜉 ≤ 2𝛼, скриптът трябва да изведе съобщение.
+
+
+#!/bin/bash
+
+if [[ "${#}" -ne 2 ]]; then
+    echo "Two arguments expected!" >&2
+    exit 1
+fi
+
+if [[ -z "${1}" ]]; then
+    echo "Invalid command!" >&2
+    exit 4
+fi
+
+if [[ ! -f "${2}" ]]; then
+    echo "Second argument must be a regular file!" >&2
+    exit 5
+fi
+
+RESULT="$(${1})"
+if [[ "${?}" -ne 0 ]]; then
+    exit 3
+fi
+DATE_OF_EXECUTION="$(date +'%A %Y-%m-%d %H:%M')"
+DATE_TO_BEGIN="$(echo "$(echo "${DATE_OF_EXECUTION}" | cut -d ' ' -f 2,3 --output-delimiter=' ' | cut -d ':' -f 1)":00)"
+DATE_TO_BEGIN_SEC="$(date -d "${DATE_TO_BEGIN}" +'%s')"
+DATE_TO_END_SEC="$(date -d "$(date -d "${DATE_TO_BEGIN} + 1 hour" +'%Y-%m-%d %H:%M')"" +'%s')"
+DAY_OF_WEEK="$(echo "${DATE_OF_EXECUTION}" | cut -d ' ' -f 1)"
+
+LINES="$(mktemp)"
+LINES_COUNT='0'
+while read LINE; do
+    CURR_DATE_SEC="$(date -d "$(echo "${LINE}" | cut -d ' ' -f 3,4 --output-delimiter=' ')"" +'%s')"
+    if [[ "${CURR_DATE_SEC}" -ge "${DATE_TO_BEGIN_SEC}" ]] && [[ "${CURR_DATE_SEC}" -le "${DATE_TO_END_SEC}" ]]; then
+        echo "${LINE}" >> "${LINES}"
+        LINES_COUNT="$(( LINES_COUNT + 1 ))"
+    fi
+done < <(grep -E "^[0-9]+\.[0-9]+[[:space:]]${DAY_OF_WEEK}[[:space:]][0-9]+-[0-9]+-[0-9]+[[:space:]][0-9]+:[0-9]+$" "${2}")
+
+SUM="$(cat "${LINES}" | cut -d ' ' -f 1 | tr '\n' '+' | sed -E 's/^(.*)+$/\1/g' | bc)"
+if [[ "${LINES_COUNT}" -eq 0 ]]; then
+    echo "${RESULT} ${DATE_OF_EXECUTION}" >> "${2}"
+    rm "${LINES}"
+    exit 0
+fi
+ALPHA="$(echo "${SUM} / ${LINES_COUNT}" | bc)"
+HALF_ALPHA="$(echo "${ALPHA} / 2" | bc)"
+DOUBLE_ALPHA="$(echo "${ALPHA} * 2" | bc)"
+echo "${RESULT} ${DATE_OF_EXECUTION}" >> "${2}"
+if [[ "$(echo "${RESULT} >= ${HALF_ALPHA}" |bc)" -eq 1 ]] && [[ "$(echo "${RESULT} <= ${DOUBLE_ALPHA}" |bc)" -eq 1 ]]; then
+    :
+else
+    echo "$(echo "${DATE_OF_EXECUTION}" | cut -d ':' -f 1) ${RESULT} abnormal"
+    rm "${LINES}"
+    exit 2
+fi
+rm "${LINES}"

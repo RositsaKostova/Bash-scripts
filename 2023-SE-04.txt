@@ -1,0 +1,60 @@
+2023-SE-04
+Напишете скрипт, който открива еднакви по съдържание файлове в дадена директория и използва
+тази информация, за да намали заетото място на диска.
+Скриптът приема един параметър — име на директория.
+
+Примерно извикване: ./dedup.sh ./mydir
+
+Скриптът трябва да направи две неща:
+• ако има файлове с еднакво съдържание, да направи така, че имената на тези файлове да сочат
+към едно и също копие на съответните данни
+• да изведе съобщение, съдържащо следната информация:
+– колко групи файлове са дедупликирани
+– колко байта от мястото на диска се е освободило
+
+Забележки:
+• считаме, че цялата дадена директория се намира върху една файлова система
+• ако два файла имат еднакви хеш-суми, считаме, че са еднакви по съдържание
+
+#!/bin/bash
+
+if [[ "${#}" -ne 1 ]]; then
+    echo "One argument expected!" >&2
+    exit 1
+fi
+
+if [[ ! -d "${1}" ]]; then
+    echo "Directory expected!" >&2
+    exit 2
+fi
+
+HASH_FILES="$(mktemp)"
+FILES="$(mktemp)"
+HASHES="$(mktemp)"
+find "${1}" -type f -exec sha256sum {} \; > "${HASH_FILES}"
+awk '{print $1}' "${HASH_FILES}" | sort | uniq > "${HASHES}"
+
+TOTAL_FREED_SPACE="0"
+DEDUBLICATED_GROUPS_COUNT="0"
+while read HASH; do
+    RM_COUNTS="0"
+    grep -E "^${HASH}" "${HASH_FILES}" | awk '{print $2}' > "${FILES}"
+    FIRST_FILE="$(head -n 1 "${FILES}")"
+    FILE_SIZE="$(stat -c %s "${FIRST_FILE}")"
+    while read FILE; do
+        rm "${FILE}"
+        RM_COUNTS="$(( RM_COUNTS + 1 ))"
+        ln "${FIRST_FILE}" "${FILE}"
+        TOTAL_FREED_SPACE="$(( TOTAL_FREED_SPACE + "${FILE_SIZE}" ))"
+    done < <(tail -n +2 "${FILES}")
+    if [[ "${RM_COUNTS}" -gt 0 ]]; then
+        DEDUBLICATED_GROUPS_COUNT="$(( DEDUBLICATED_GROUPS_COUNT + 1 ))"
+    fi
+done < "${HASHES}"
+
+echo "Dedublicated file groups count: "${DEDUBLICATED_GROUPS_COUNT}""
+echo "Freed space: "${TOTAL_FREED_SPACE}" Bytes"
+
+rm "${HASHES}"
+rm "${FILES}"
+rm "${HASH_FILES}"

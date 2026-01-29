@@ -1,0 +1,23 @@
+2019-SE-03
+От всички файлове в home директорията на потребителя velin, изведете дълбочината на файл, който:
+	• има същия inode като този на най-скоро променения файл сред тях
+	• има минимална дълбочина
+Пояснение: Под ”дълбочина”да се разбира дълбочина в дървото на файловата система: например файлът /foo/bar/baz има дълбочина 3.
+
+#!/bin/bash
+
+HOMEDIR="$(grep -E '^velin:.*$' /etc/passwd | cut -d ':' -f 6)"
+LAST_MODIFIED_FILE="$(find "${HOMEDIR}" -type f -printf "%p*%TF_%TT\n" | sort -r -t '*' -k 2 | head -n 1 | cut -d '*' -f 1)"
+LAST_MODIFIED_FILE_INODE="$(stat -c %i "${LAST_MODIFIED_FILE}")"
+
+FILES="$(mktemp)"
+find "${HOMEDIR}" -type f -printf "%p*%i\n" | grep -E "^.*\*${LAST_MODIFIED_FILE_INODE}$" | cut -d '*' -f 1 > "${FILES}"
+
+while read FILE; do
+    DEPTH="$(echo "${FILE}" | grep -E -o '/' | wc -l)"
+    sed -i -E "s/^(${FILE})$/${DEPTH}*\1/g" "${FILES}"
+done < "${FILES}"
+
+cat "${FILES}" | sort -n -t '*' -k 1 | head -n 1 | cut -d '*' -f 2
+rm "${FILES}"
+exit 0

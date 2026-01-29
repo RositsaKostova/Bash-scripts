@@ -1,0 +1,65 @@
+2024-SE-01
+Министерството на Истината ви поставя спешна задача: да напишете скрипт replace.sh, който замества думи в определени текстове.
+replace.sh приема следните два типа валидни аргументи:
+• Файл: произволен низ, не-започващ с тире, интерпретиран като име на файл
+• Замяна: аргумент от вида -R<дума1>=<дума2>
+
+Редът на аргументите няма значение, а броят им може да е произволен.
+За всяка замяна, replace.sh трябва да промени всички файлове, така че всички срещания на <дума1> да бъдат заменени с <дума2>.
+
+Забележки за поведението на скрипта:
+• Приемаме, че думите съдържат само латински букви и цифри, а замяната счита главните и малките букви за различни (case sensitive).
+• Заменят се само пълни думи
+• Вече заменена дума не се заменя втори път. Решения, не-спазващи това условие, се оценяват с
+най-много 8 точки.
+• Не може да разчитате, че фиксиран от вас низ не се среща в никой текст. Ако ви трябва низ,
+който гарантирано не се среща никъде, може да използвате pwgen(1)
+
+Пример:
+$ cat propaganda.txt
+Our ally Eastasia is helping us in the war effort against Eurasia.
+
+$ ./replace.sh -REastasia=Eurasia -REurasia=Eastasia propaganda.txt
+
+$ cat propaganda.txt
+Our ally Eurasia is helping us in the war effort against Eastasia.
+
+
+
+#!/bin/bash
+
+if [[ "${#}" -eq 0 ]]; then
+    echo "Arguments expected!" >&2
+    exit 1
+fi
+
+FILES="$(mktemp)"
+REPLACE_ARGS="$(mktemp)"
+
+while [[ "${1}" != '' ]]; do
+    if [[ -f "${1}" ]] && [[ "${1}" =~ ^[^-].*$ ]]; then
+        echo "${1}" >> "${FILES}"
+    elif [[ "${1}" =~ ^-R[a-zA-Z0-9]+=[a-zA-Z0-9]+$ ]]; then
+        echo "${1}" >> "${REPLACE_ARGS}"
+    fi
+    shift 1
+done
+
+DELIM="[^a-zA-Z0-9]"
+MARK="$(pwgen -s -1)"
+
+while read FILE; do
+    while read ARG; do
+        TO_REPLACE="$(echo "${ARG}" | cut -d '=' -f 1 | cut -c 3-)"
+        REPLACE_WORD="$(echo "${ARG}" | cut -d '=' -f 2)"
+        sed -i -E "s/^${TO_REPLACE}$/${MARK}${REPLACE_WORD}${MARK}/g" "${FILE}"
+        sed -i -E "s/^${TO_REPLACE}(${DELIM})/${MARK}${REPLACE_WORD}${MARK}\1/g" "${FILE}"
+        sed -i -E "s/(${DELIM})${TO_REPLACE}$/\1${MARK}${REPLACE_WORD}${MARK}/g" "${FILE}"
+        sed -i -E "s/(${DELIM})${TO_REPLACE}(${DELIM})/\1${MARK}${REPLACE_WORD}${MARK}\2/g" "${FILE}"
+    done < "${REPLACE_ARGS}"
+    sed -i -E "s/${MARK}([a-zA-Z0-9]+)${MARK}/\1/g" "${FILE}"
+done < "${FILES}"
+
+rm "${FILES}"
+rm "${REPLACE_ARGS}"
+

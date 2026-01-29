@@ -1,0 +1,43 @@
+2016-SE-04
+В текущата директория има само обикновени файлове (без директории). Да се напише
+bash script, който приема 2 позиционни параметъра – числа, който мести файловете от текущата директория към нови директории (a, b и c, които трябва да бъдат създадени), като определен файл се
+мести към директория ’a’, само ако той има по-малко редове от първи позиционен параметър, мести
+към директория ’b’, ако редове са между първи и втори позиционен параметър и в ’c’ в останалите случаи.
+
+#!/bin/bash
+
+if [[ "${#}" -ne 2 ]]; then
+        echo "Two arguments expected!"
+        exit 1
+fi
+
+if [[ ! "${1}" =~ [[:digit:]]+ ]]; then
+        echo "Integer expected!"
+        exit 2
+fi
+
+if [[ ! "${2}" =~ [[:digit:]]+ ]]; then
+        echo "Integer expected!"
+        exit 3
+fi
+
+if [[ "${1}" -gt "${2}" ]]; then
+    echo "First integer must be greater than the second!"
+    exit 4
+fi
+
+mkdir "a"
+mkdir "b"
+mkdir "c"
+
+while read file; do
+    ROWS_COUNT="$(cat "${file}" | wc -l)"
+
+    if [[ "${ROWS_COUNT}" -lt "${1}" ]]; then
+        mv "${file}" ./a/
+    elif [[ "${ROWS_COUNT}" -gt "${2}" ]]; then
+        mv "${file}" ./c/
+    elif [[ "${ROWS_COUNT}" -ge "${1}" ]] && [[ "${ROWS_COUNT}" -le "${2}" ]]; then
+        mv "${file}" ./b/
+    fi
+done < <(find . -type f)

@@ -1,0 +1,74 @@
+ Зад. 57 2023-CE-02
+Вие сте част от екип от физици от бъдещето, които анализират данни, събрани от различни наблюдателни точки в космоса. Разполагате с файлове с данни, които съдържат информация за разстоянието
+от наблюдателна точка до различни черни дупки в космоса. Един ред от такъв файл има следния вид:
+
+<име на черна дупка>: <разстояние> megaparsecs
+
+Примерни файлове (point1.opt отляво и point2.opt отдясно)
+Phoenix A: 1793 megaparsecs 			SMSS J215728.21-360215.1: 8211 megaparsecs
+H1821+643: 900 megaparsecs 			Holmberg 15A: 195 megaparsecs
+Holmberg 15A: 216 megaparsecs 			Phoenix A: 1823 megaparsecs
+SMSS J215728.21-360215.1: 7665 megaparsecs 		Ton 618: 3211 megaparsecs
+
+Вашата задача е да напишете скрипт, който приема три аргумента от командния ред (имената на два
+файла с данни от наблюдателни точки и името на черна дупка) и извежда коя от двете наблюдателни
+точки се намира по-близо до черната дупка.
+
+Примерно извикване:
+$ ./find_closest_point.sh point1.opt point2.opt 'Phoenix A'
+point1.opt
+
+
+1 #!/bin/bash
+  2
+  3 if [[ ${#} -ne 3 ]]; then
+  4     echo "Invalid arguments count! Enter 3 arguments!" >&2
+  5     exit 1
+  6 fi
+  7
+  8 if [[ ! -f ${1} ]]; then
+  9     echo "Furst argument must be a regular file!" >&2
+ 10     exit 2
+ 11 fi
+ 12
+ 13 if [[ ! -f ${2} ]]; then
+ 14     echo "Second argument must be a regular file!" >&2
+ 15     exit 3
+ 16 fi
+ 17
+ 18 if [[ -z ${3} ]]; then
+ 19     echo "Invalid black hole name! Enter a nonzero length string!" >&2
+ 20     exit 4
+ 21 fi
+ 22
+ 23 FIRST_FILE_INFO_ROW="$(grep -E "${3}" "${1}")"
+ 24 SECOND_FILE_INFO_ROW="$(grep -E "${3}" "${2}")"
+ 25
+ 26 if [[ "$(echo "${FIRST_FILE_INFO_ROW}" | wc -l)" -ne 1 ]]; then
+ 27     echo "Error: Inconsistent or conflicting information found on multiple lines in ${1}!" >&2
+ 28     exit 5
+ 29 fi
+ 30
+ 31 if [[ "$(echo "${SECOND_FILE_INFO_ROW}" | wc -l)" -ne 1 ]]; then
+ 32     echo "Error: Inconsistent or conflicting information found on multiple lines in ${2}!" >&2
+ 33     exit 6
+ 34 fi
+ 35
+ 36 if [[ ! "${FIRST_FILE_INFO_ROW}" =~  ^[^:]+[^[:space:]]:[[:space:]][0-9]+[[:space:]]megaparsecs$ ]]; then
+ 37     echo "Invalid row format in ${1}" >&2
+ 38     exit 7
+ 39 fi
+ 40
+ 41 if [[ ! "${SECOND_FILE_INFO_ROW}" =~ ^[^:]+[^[:space:]]:[[:space:]][0-9]+[[:space:]]megaparsecs$ ]]; then
+ 42     echo "Invalid row format in ${2}" >&2
+ 43     exit 8
+ 44 fi
+ 45
+ 46 DIST1="$(echo "${FIRST_FILE_INFO_ROW}" | cut -d ':' -f 2 | awk '{print $1}')"
+ 47 DIST2="$(echo "${SECOND_FILE_INFO_ROW}" | cut -d ':' -f 2 | awk '{print $1}')"
+ 48
+ 49 if [[ ${DIST1} -gt ${DIST2} ]]; then
+ 50     echo "${2}"
+ 51 elif [[ ${DIST2} -gt ${DIST1} ]]; then
+ 52     echo "${1}"
+ 53 fi

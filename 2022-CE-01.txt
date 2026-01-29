@@ -1,0 +1,81 @@
+2022-CE-01
+Описание на формат на CSV (текстови) файл:
+• CSV файлът представлява таблица, като всеки ред на таблицата е записан на отделен ред;
+• на даден ред всяко поле (колона) е разделено от останалите със запетая;
+• в полетата не може да присъства запетая, т.е. запетаята винаги е разделител между полета;
+• броят на полетата на всеки ред е константа;
+• първият ред във файла e header, който описва имената на колоните.
+
+Разполагате с два CSV файла със следното примерно съдържание:
+• base.csv:
+unit name,unit symbol,measure
+second,s,time
+metre,m,length
+kilogram,kg,mass
+ampere,A,electric current
+kelvin,K,thermodynamic temperature
+mole,mol,amount of substance
+candela,cd,luminous intensity
+
+• prefix.csv:
+prefix name,prefix symbol,decimal
+tera,T,1000000000000
+giga,G,1000000000
+mega,M,1000000
+mili,m,0.001
+nano,n,0.000000001
+
+Където смисълът на колоните е:
+• за base.csv
+– unit name – име на мерна единица
+– unit symbol – съкратено означение на мерната единица
+– measure – величина
+• за prefix.csv
+– prefix name – име на представка
+– prefix symbol – означение на представка
+– decimal – стойност
+
+Забележка: Във файловете може да има и други редове, освен показаните в примера. Приемаме, че
+файловете спазват описания по-горе формат, т.е. не е необходимо да проверявате формата.
+Напишете shell скрипт, който приема три задължителни параметъра: число, prefix symbol и unit symbol.
+Скриптът, ако може, трябва да извежда числото в основната мерна единица без представка, добавяйки
+в скоби величината и името на мерната единица.
+
+Примерен вход и изход:
+$ ./foo.sh 2.1 M s
+2100000.0 s (time, second)
+Забележка: За изчисления може да ползвате bc.
+
+  1 #!/bin/bash
+  2
+  3 if [[ ${#} -ne 3 ]]; then
+  4     echo "Three arguments expected!"
+  5     exit 1
+  6 fi
+  7
+  8 if [[ ! ${1} =~ [0-9]+|[0-9]+\.[0-9]+ ]]; then
+  9     echo "First argument must be a number!"
+ 10    exit 2
+ 11 fi
+ 12
+ 13 NUMBER_TO_MULTIPLY="$(grep -E ",${2}," ./prefix.csv | cut -d ',' -f 3)"
+ 14 if [[ -z ${NUMBER_TO_MULTIPLY} ]]; then
+ 15     echo "Prefix symbol ${2} does not exist in prefix.csv or decimal field is empty"
+ 16     exit 3
+ 17 fi
+ 18
+ 19 FINAL_NUMBER="$(echo "${1} * ${NUMBER_TO_MULTIPLY}" | bc)"
+ 20
+ 21 MEASURE="$(grep -E ",${3}," ./base.csv | cut -d ',' -f 3)"
+ 22 if [[ -z ${MEASURE} ]]; then
+ 23     echo "Unit symbol ${3} does no exist in base.csv or measure field is empty"
+ 24     exit 4
+ 25 fi
+ 26
+ 27 UNIT_NAME="$(grep -E ",${3}," ./base.csv | cut -d ',' -f 1)"
+ 28 if [[ -z ${UNIT_NAME} ]]; then
+ 29     echo "Unit symbol ${3} does no exist in base.csv or unit name field is empty"
+ 30     exit 5
+ 31 fi
+ 32
+ 33 echo "${FINAL_NUMBER} ${3} (${MEASURE}, ${UNIT_NAME})"

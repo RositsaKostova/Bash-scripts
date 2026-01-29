@@ -1,0 +1,68 @@
+2023-SE-01
+Напишете скрипт, който цензурира всички срещания на “забранени” думи в дадени текстове.
+Примерно извикване: ./redact.sh bad_words.lst ./my_texts.
+
+Първият аргумент на скрипта е име на текстов файл, съдържащ по една забранена дума на ред:
+cake
+cakes
+shake
+banana
+pine_apple42
+shakinator
+
+Вторият аргумент е име на директория: интересуват ни всички файлове в нея и в нейните поддиректории, чиито имена завършват на .txt.
+
+Скриптът ви трябва да подмени всички срещания на забранени думи във въпросните файлове с брой
+звездички, съответстващ на дължината на думата. Подменят се само цели срещания на думи.
+Например, ако имаме файл ./my_texts/shake.txt със съдържание:
+to make banana shake, we start by blending four bananas.
+след изпълнение на скрипта, съдържанието му трябва да е:
+to make ****** *****, we start by blending four bananas.
+Под “дума” разбираме последователност от букви, цифри и долни черти.
+За улеснение, може да приемете, че разглеждаме само малки букви (никъде не се срещат главни букви).
+
+#!/bin/bash
+
+if [[ ${#} -ne 2 ]]; then
+   echo "Two arguments expected!" >&2
+   exit 1
+fi
+
+if [[ ! -f ${1} ]]; then
+   echo "Regular file expected as first argument!" >&2
+   exit 2
+fi
+
+if [[ ! -d ${2} ]]; then
+   echo "Directory expected as second argument!" >&2
+   exit 3
+fi
+
+if [[ "$(cat "${1}" | grep -E '[^a-z0-9_]' | wc -l)" -ne 0 ]]; then
+   echo "Invalid text content!" >&2
+   exit 4
+fi
+
+FILES="$(mktemp)"
+DELIM="[^a-z0-9_]"
+
+find "${2}" -type f -name "*.txt" > "${FILES}"
+while read WORD; do
+    REPLACE_WORD="$(echo "${WORD}" | tr "${WORD}" '*')"
+
+    while read FILE; do
+        sed -i -E "s/^${WORD}$/${REPLACE_WORD}/g" "${FILE}"
+        sed -i -E "s/^${WORD}(${DELIM})/${REPLACE_WORD}\1/g" "${FILE}"
+        sed -i -E "s/(${DELIM})${WORD}$/\1${REPLACE_WORD}/g" "${FILE}"
+        sed -i -E "s/(${DELIM})${WORD}(${DELIM})/\1${REPLACE_WORD}\2/g" "${FILE}"
+    done < "${FILES}"
+done < "${1}"
+
+rm "${FILES}"
+---------------------------------------------------------------------------------------------------------------------
+while read -rd $'\0' file; do
+	while read word; do
+		replace="$(echo "${word}" | tr '[a-zA-Z0-9_]' '*')"
+		sed -E -i "s/\b${word}\b/${replace}/gi" "${file}"
+	done < "${1}"
+done < <(find "${2}" -type f -name '*.txt' -print0 2>/dev/null)

@@ -1,0 +1,54 @@
+2024-SE-03
+ChordPro е текстов формат за представяне на текстове на песни, анотирани с акорди. 
+
+Примерен откъс:
+For [Fmaj7]here am I [Em]sitting in a tin can
+[Fmaj7]Far above the [Em]world
+[Bb]Planet Earth is [Am]blue and there's [G]nothing I can [F]do
+
+Всяка поредица от символи, оградена в квадратни скоби, ще наричаме акорд. Първите един или два символа на акорда наричаме основен тон.
+Напишете скрипт transpose.sh, който приема един аргумент (неотрицателно число 𝑁). Скриптът трябва да чете текст във формàта ChordPro от stdin и
+да изписва аналогичен текст на stdout, заменяйки единствено основните тонове по следната схема:
+
+A -> Bb -> B -> C -> Db -> D -> Eb -> E -> F -> Gb -> G -> Ab -> A -> Bb -> B -> C -> Db -> ............
+
+Числото 𝑁 задава брой преходи по ребрата за замяна. Например, при изпълнение на скрипта с 𝑁 = 3 върху горния пример, резултатът би бил:
+
+For [Abmaj7]here am I [Gm]sitting in a tin can
+[Abmaj7]Far above the [Gm]world
+[Db]Planet Earth is [Cm]blue and there's [Bb]nothing I can [Ab]do
+
+Забележки:
+• Моля, избягвайте повторение на код.
+
+#!/bin/bash
+
+if [[ "${#}" -ne 1 ]]; then
+    echo "One argument expected!" >&2
+    exit 1
+fi
+
+if [[ ! "${1}" =~ [[:digit:]]+ ]]; then
+    echo "Integer expected!" >&2
+    exit 2
+fi
+
+file="$(mktemp)"
+chords="$(mktemp)"
+
+echo -e "1.Bb\n4.Db\n6.Eb\n9.Gb\n11.Ab\n0.A\n2.B\n3.C\n5.D\n7.E\n8.F\n10.G" > "${chords}"
+cat >> "${file}"
+
+while read line; do
+    row="$(echo "${line}" | cut -d '.' -f 1)"
+    chord="$(echo "${line}" | cut -d '.' -f 2)"
+    new_row=$(echo "(${row} + ${1}) % 12" | bc)
+    new_chord="$(cat "${chords}" | grep -E "^${new_row}\.[a-zA-Z]+$" | cut -d '.' -f 2)"
+    sed -i -E "s/([^=])\[${chord}([^]]*)\]([^=])/\1=[${new_chord}\2]=\3/g" "${file}"
+    sed -i -E "s/^\[${chord}([^]]*)\]/=[${new_chord}\1]=/g" "${file}"
+done < "${chords}"
+
+sed -i -E "s/=(\[[^]]*\])=/\1/g" "${file}"
+rm "${chords}"
+rm "${file}"
+exit 0

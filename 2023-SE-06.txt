@@ -1,0 +1,94 @@
+2023-SE-06
+Напишете скрипт, който копира снимки от дадена директория (която ще наричаме фотоапарата) в нова директория (която ще наричаме библиотеката), спазвайки определена структура.
+Скриптът приема пътищата на двете директории като аргументи, очаквайки, че библиотеката не съществува и трябва да я създаде.
+Снимките са всички файлове в директорията на фотоапарата и нейните поддиректории, чиито имена завършват на .jpg. Под дата на снимка ще имаме предвид нейното време на модификация (mtime).
+Библиотеката трябва да се състои от поддиректории с имена от вида 2023-04-20_2023-04-23, означаващи затворени интервали от дни. 
+
+Скриптът трябва да създаде такива поддиректории и да разположи снимките в тях, така че да са изпълнени следните свойства:
+1. Всяка снимка се намира в такава директория, че датата на снимката да принадлежи на съответния интервал от дни
+2. За всеки ден от всеки интервал съществува поне една снимка от този ден в този интервал
+3. Няма припокриващи се и долепени интервали (между всеки два различни интервала има поне един ден без снимка)
+
+Оригиналните имена на снимките не ни интересуват: скриптът трябва да им даде нови имена, използвайки техния mtime, с формат, изглеждащ така:
+<библиотеката>/2023-04-20_2023-04-23/2023-04-21_13:04:33.jpg
+
+Подсказка:
+$ date -d '2000-02-29 + 1 day' +'%Y-%m-%d'
+2000-03-01
+
+
+!!!!!ВАЖНО!!!!!!  Вместо stat е по-добре да се ползва find с printf !!!!!!!!!!!
+find <директория> -type f -printf '%p %TY-%Tm-%Td %TH:%TM:%TS\n'
+
+#!/bin/bash
+
+if [[ ${#} -ne 2 ]]; then
+    echo "Two arguments expected!" >&2
+    exit 1
+fi
+
+if [[ ! -d ${1} ]]; then
+    echo "Directory expected as first argument!" >&2
+    exit 2
+fi
+
+if [[ -e ${2} ]]; then
+    echo "Second directory argument must not exist!" >&2
+    exit 3
+fi
+
+CAMERA="${1}"
+LIBRARY="${2}"
+
+mkdir ${LIBRARY}
+
+PHOTOS="$(mktemp)"
+PHOTOS_TIME_FILE="$(mktemp)"
+BUFF="$(mktemp)"
+
+find "${CAMERA}" -mindepth 1 -type f -name "*.jpg" > "${PHOTOS}"
+
+while read PHOTO; do
+    FILEDATE="$(date -d "$(stat -c %y ${PHOTO})" +'%Y-%m-%d')"
+    echo "${PHOTO} ${FILEDATE}" >> "${PHOTOS_TIME_FILE}"
+done < "${PHOTOS}"
+
+sort "${PHOTOS_TIME_FILE}" -o "${PHOTOS_TIME_FILE}"
+cat "${PHOTOS_TIME_FILE}" #For debugging
+#####################################################################################################################
+BEGIN_DATE="$(cat "${PHOTOS_TIME_FILE}" | head -n 1 | cut -d ' ' -f 2)"
+LAST_DATE="${BEGIN_DATE}"
+cat "${PHOTOS_TIME_FILE}" | head -n 1 >> "${BUFF}"
+
+while read LINE; do
+    CURRENT_PHOTO="$(echo "${LINE}" | cut -d ' ' -f 1)"
+    CURRENT_DATE="$(echo "${LINE}" | cut -d ' ' -f 2)"
+    if [[ "${CURRENT_DATE}" = $(date -d "${LAST_DATE} + 1 day" +'%Y-%m-%d') ]] || [[ "${CURRENT_DATE}" = "${LAST_DATE}" ]]; then
+        echo "${LINE}" >> "${BUFF}"
+        LAST_DATE="${CURRENT_DATE}"
+    else
+        DIRNAME="$(echo "${BEGIN_DATE}_${LAST_DATE}")"
+        mkdir "${LIBRARY}/${DIRNAME}"
+        while read BUFF_LINE; do
+            PHOTO="$(echo "${BUFF_LINE}" | cut -d ' ' -f 1)"
+            NAME="${LIBRARY}/${DIRNAME}/$(date -d "$(stat -c %y ${PHOTO})" +'%Y-%m-%d_%H:%M:%S').jpg"
+            cp "${PHOTO}" "${NAME}"
+        done < "${BUFF}"
+        BEGIN_DATE="${CURRENT_DATE}"
+        LAST_DATE="${CURRENT_DATE}"
+        > "${BUFF}"
+        echo "${LINE}" >> "${BUFF}"
+    fi
+done < <(cat "${PHOTOS_TIME_FILE}" | tail -n +2)
+
+DIRNAME="$(echo "${BEGIN_DATE}_${LAST_DATE}")"
+mkdir "${LIBRARY}/${DIRNAME}"
+while read BUFF_LINE; do
+     PHOTO="$(echo "${BUFF_LINE}" | cut -d ' ' -f 1)"
+     NAME="${LIBRARY}/${DIRNAME}/$(date -d "$(stat -c %y ${PHOTO})" +'%Y-%m-%d_%H:%M:%S').jpg"
+     cp "${PHOTO}" "${NAME}"
+done < "${BUFF}"
+
+rm "${BUFF}"
+rm "${PHOTOS}"
+rm "${PHOTOS_TIME_FILE}"
